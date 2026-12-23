@@ -1,20 +1,35 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# Fact Advisor
 
-# Run and deploy your AI Studio app
+Fact Advisor turns a personal question into a transparent decision. This demo covers one question: which health insurance plan fits an older adult in New York.
 
-This contains everything you need to run your app locally.
+## Run
 
-View your app in AI Studio: https://ai.studio/apps/drive/10vEqsuLcP8kUw0Gzz5XDhPxNSJB8XtpR
+Requires Node.js 22.18 or later.
 
-## Run Locally
+```bash
+npm install
+npm run dev
+```
 
-**Prerequisites:**  Node.js
+`npm test` checks the calculations. `npm run typecheck` checks types.
 
+## How it works
 
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+1. **Understand** the question and ask for missing facts (`lib/extract.ts`).
+2. **Plan** which information is needed. Criteria the user did not mention are skipped.
+3. **Compare** the plans on verified facts. Unverified is never treated as "no".
+4. **Rank** plans with `U = sum(w * s)`, after removing plans that fail a requirement (`lib/decision.ts`).
+5. **Test** how the advice changes when the priorities change.
+
+Costs are scored against a $0–$2,000 range and out-of-pocket maximums against $0–$5,000. Doctor and daycare are 0 or 1.
+
+## What is real and what is not
+
+| Part | Status |
+|---|---|
+| Cost calculation, filtering, ranking, sensitivity analysis | Implemented and tested |
+| Program screening | Simplified rules, 2026 federal poverty guidelines |
+| Reading the question | Simple text rules; a language model is planned |
+| Plans, prices, doctor network, daycare coverage | Made-up sample data; live retrieval is planned |
+
+The original fact checker demo is the first commit on `main`.
