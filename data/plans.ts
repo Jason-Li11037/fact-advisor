@@ -9,5 +9,5 @@ export const PLANS: Plan[] = [
   { id: 'E', name: 'Plan E', premium: 20, primaryCopay: 15, specialistCopay: 25, prescriptions: 200, outOfPocketMax: 3500, networkDoctors: ['Dr. Chen'], daycareCovered: null },
 ];
 
-/** Doctors the sample directory has an entry for. Anyone else is "unverified". */
+/** Doctors the directory has an entry for. Anyone else is "unverified". */
 export const DIRECTORY_DOCTORS = ['Dr. Chen'];

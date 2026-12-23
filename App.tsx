@@ -1,63 +1,89 @@
-import React, { useState } from 'react';
-import type { Criterion, Extracted, Profile, Weights } from './types.ts';
-import { PLANS } from './data/plans.ts';
-import { activeCriteria, decide } from './lib/decision.ts';
-import { extract } from './lib/extract.ts';
-import { PRESETS } from './lib/labels.ts';
+import React, { useEffect, useRef, useState } from 'react';
+import { Scale } from 'lucide-react';
+import type { Weights } from './types.ts';
+import { EXAMPLE, GREETING, initialState, respond, setWeights, suggestions, type ChatState, type Reply } from './lib/chat.ts';
+import { activeCriteria, normalize } from './lib/decision.ts';
+import { LABEL, pct } from './lib/labels.ts';
 import { Header } from './components/Header.tsx';
-import { QuestionInput } from './components/QuestionInput.tsx';
-import { Understanding } from './components/Understanding.tsx';
-import { Evidence } from './components/Evidence.tsx';
+import { Composer } from './components/Composer.tsx';
+import { Understood } from './components/Understood.tsx';
+import { Eligibility, PlanTable } from './components/Evidence.tsx';
 import { Recommendation } from './components/Recommendation.tsx';
 import { Sensitivity } from './components/Sensitivity.tsx';
+import { WeightSliders } from './components/WeightSliders.tsx';
 
-const EXAMPLE = 'I am 62 years old and live in Flushing, NY. My income is $24,000 a year. I regularly see Dr. Chen and go to a senior daycare center three times a week. Which health insurance plan should I choose?';
+type Entry = { from: 'you'; text: string } | { from: 'advisor'; replies: Reply[] };
+const REPLY_DELAY = 450;
+
+const FromAdvisor: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <div className="flex gap-3">
+    <span className="hidden sm:flex flex-shrink-0 w-8 h-8 mt-1 rounded-full bg-primary text-white items-center justify-center"><Scale className="w-4 h-4" /></span>
+    <div className="min-w-0 flex-1 flex flex-col items-start gap-3">{children}</div>
+  </div>
+);
+const Bubble: React.FC<{ wide?: boolean; children: React.ReactNode }> = ({ wide, children }) => (
+  <div className={`bg-white border border-slate-200 rounded-2xl rounded-tl-md px-4 py-3 max-w-full ${wide ? 'w-full' : ''}`}>{children}</div>
+);
 
 function App() {
-  const [question, setQuestion] = useState('');
-  const [asked, setAsked] = useState(0);
-  const [found, setFound] = useState<Extracted | null>(null);
-  const [profile, setProfile] = useState<Profile | null>(null);
-  const [weights, setWeights] = useState<Weights>(PRESETS[0].weights);
-  const [required, setRequired] = useState<Criterion[]>([]);
+  const [state, setState] = useState<ChatState>(initialState);
+  const [entries, setEntries] = useState<Entry[]>([]);
+  const [busy, setBusy] = useState(false);
+  const timer = useRef<number>();
+  const lastQuestion = useRef<HTMLDivElement>(null);
 
-  const reset = () => { setQuestion(''); setFound(null); setProfile(null); };
-  const ask = () => {
-    if (!question.trim()) return;
-    const e = extract(question);
-    setFound(e);
-    setProfile(null);
-    setWeights(PRESETS[0].weights);
-    setRequired([...(e.mustKeepDoctor && e.doctor ? ['doctor' as const] : []), ...(e.mustKeepDaycare ? ['daycare' as const] : [])]);
-    setAsked(n => n + 1);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  // Keep the latest question at the top so a long answer is read from its start.
+  useEffect(() => { lastQuestion.current?.scrollIntoView({ block: 'start' }); }, [entries]);
+
+  const exchange = (text: string, turn: { state: ChatState; replies: Reply[] }) => {
+    setEntries(e => [...e, { from: 'you', text }]);
+    setBusy(true);
+    timer.current = window.setTimeout(() => {
+      setEntries(e => [...e, { from: 'advisor', replies: turn.replies }]);
+      setState(turn.state);
+      setBusy(false);
+    }, REPLY_DELAY);
+  };
+  const send = (text: string) => { if (!busy) exchange(text, respond(state, text)); };
+  const applyWeights = (w: Weights) => {
+    const active = activeCriteria(setWeights(state, w).state.facts as Parameters<typeof activeCriteria>[0]);
+    const share = normalize(w, active);
+    exchange(`My priorities: ${active.map(c => `${LABEL[c].toLowerCase()} ${pct(share[c])}`).join(', ')}`, setWeights(state, w));
+  };
+  const reset = () => { window.clearTimeout(timer.current); setBusy(false); setEntries([]); setState(initialState); };
+
+  const lastYou = entries.map(e => e.from).lastIndexOf('you');
+  const show = (r: Reply, isLatest: boolean) => {
+    switch (r.kind) {
+      case 'text': return <p>{r.text}</p>;
+      case 'understood': return <Understood found={r.found} />;
+      case 'eligibility': return <Eligibility profile={r.profile} />;
+      case 'plans': return <PlanTable profile={r.profile} />;
+      case 'recommendation': return <Recommendation basis={r.basis} />;
+      case 'sensitivity': return <Sensitivity basis={r.basis} />;
+      case 'weights': return <WeightSliders basis={r.basis} disabled={busy || !isLatest} onApply={applyWeights} />;
+    }
   };
 
-  const active = profile ? activeCriteria(profile) : [];
-  const decision = profile && decide(PLANS, profile, weights, required);
-
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 pb-20">
+    <div className="h-screen supports-[height:100dvh]:h-[100dvh] flex flex-col bg-slate-50 text-slate-900">
       <Header onReset={reset} />
-      <main className="max-w-4xl mx-auto px-4 pt-10">
-        {!found && <div className="text-center mb-8">
-          <h1 className="text-4xl md:text-5xl font-extrabold mb-4 tracking-tight">From facts to <span className="text-primary">your decision</span></h1>
-          <p className="text-lg text-slate-600 max-w-xl mx-auto">Ask a personal question. See the facts behind each option, and which one fits what matters to you.</p>
-        </div>}
-        <div className="mb-8">
-          <QuestionInput question={question} setQuestion={setQuestion} onAsk={ask} />
-          {!found && <button onClick={() => setQuestion(EXAMPLE)} className="mt-4 w-full text-left p-4 bg-white border border-slate-200 rounded-xl text-slate-700 hover:border-primary">
-            <span className="block text-sm font-medium text-primary mb-1">Try this example</span>{EXAMPLE}
-          </button>}
+      <main className="flex-1 overflow-y-auto">
+        <div className="max-w-3xl mx-auto px-4 py-6 space-y-6" role="log" aria-label="Conversation">
+          <FromAdvisor>
+            <Bubble><p>{GREETING}</p></Bubble>
+            {!entries.length && <button onClick={() => send(EXAMPLE)} className="text-left px-4 py-3 border border-blue-300 rounded-2xl text-blue-900 hover:bg-blue-50">{EXAMPLE}</button>}
+          </FromAdvisor>
+          {entries.map((e, i) => e.from === 'you'
+            ? <div key={i} ref={i === lastYou ? lastQuestion : undefined} className="flex justify-end scroll-mt-6">
+                <p className="bg-primary text-white rounded-2xl rounded-br-md px-4 py-3 max-w-[85%] whitespace-pre-wrap break-words">{e.text}</p>
+              </div>
+            : <FromAdvisor key={i}>{e.replies.map((r, k) => <Bubble key={k} wide={r.kind !== 'text'}>{show(r, i === entries.length - 1)}</Bubble>)}</FromAdvisor>)}
+          {busy && <FromAdvisor><Bubble><span className="text-slate-600">Checking…</span></Bubble></FromAdvisor>}
         </div>
-        {found && !found.inDomain && <p className="bg-amber-50 border border-amber-200 rounded-xl p-5">This demo only answers questions about choosing health insurance. Try mentioning your insurance decision.</p>}
-        {found?.inDomain && <Understanding key={asked} found={found} done={!!profile} onConfirm={setProfile} />}
-        {profile && decision && <>
-          <Evidence profile={profile} active={active} />
-          <Recommendation {...{ decision, profile, active, weights, setWeights, required, setRequired }} />
-          {decision.ranked.length > 1 && <Sensitivity ranked={decision.ranked} weights={weights} active={active} />}
-          <p className="text-sm text-slate-600 text-center">Demo only. Plans, prices and network data are made up. Not insurance or medical advice.</p>
-        </>}
       </main>
+      <Composer suggestions={suggestions(state)} busy={busy} onSend={send} />
     </div>
   );
 }

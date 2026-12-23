@@ -1,14 +1,17 @@
 import React, { useState } from 'react';
-import type { Criterion, Ranked, Weights } from '../types.ts';
-import { bestByCostWeight, normalize, preferenceShares, utilityAtCostWeight } from '../lib/decision.ts';
+import type { Ranked } from '../types.ts';
+import { PLANS } from '../data/plans.ts';
+import type { Basis } from '../lib/chat.ts';
+import { activeCriteria, bestByCostWeight, decide, normalize, preferenceShares, utilityAtCostWeight } from '../lib/decision.ts';
 import { PLAN_COLOR, pct } from '../lib/labels.ts';
-import { Section } from './Section.tsx';
 
 const W = 640, H = 300, L = 40, R = 70, T = 16, B = 44;
 const x = (t: number) => L + t * (W - L - R);
 const y = (u: number) => T + (1 - u) * (H - T - B);
 
-export const Sensitivity: React.FC<{ ranked: Ranked[]; weights: Weights; active: Criterion[] }> = ({ ranked, weights, active }) => {
+export const Sensitivity: React.FC<{ basis: Basis }> = ({ basis: { profile, weights, required } }) => {
+  const active = activeCriteria(profile);
+  const { ranked } = decide(PLANS, profile, weights, required);
   const [hover, setHover] = useState<number | null>(null);
   const plans = [...ranked].sort((a, b) => a.plan.id.localeCompare(b.plan.id));
   const at = (r: Ranked, t: number) => utilityAtCostWeight(r, weights, active, t);
@@ -28,7 +31,8 @@ export const Sensitivity: React.FC<{ ranked: Ranked[]; weights: Weights; active:
           : i === segments.length - 1 ? `${name(s.planId)} above ${pct(s.from)}` : `${name(s.planId)} from ${pct(s.from)} to ${pct(s.to)}`).join(', ') + '.';
 
   return (
-    <Section step={5} title="When would the advice change?" intro={summary}>
+    <>
+      <p className="mb-4">{summary}</p>
       <div className="flex flex-wrap gap-4 mb-2">{plans.map(r => (
         <span key={r.plan.id} className="flex items-center gap-2"><span className="w-4 h-1 rounded" style={{ background: PLAN_COLOR[r.plan.id] }} />{r.plan.name}</span>
       ))}</div>
@@ -69,8 +73,8 @@ export const Sensitivity: React.FC<{ ranked: Ranked[]; weights: Weights; active:
           <tbody>{[0, 0.2, 0.4, 0.6, 0.8, 1].map(t => <tr key={t}><td className="py-1">{pct(t)}</td>{plans.map(r => <td key={r.plan.id}>{(at(r, t) * 100).toFixed(1)}</td>)}</tr>)}</tbody></table></div>
       </details>
       <h3 className="font-bold mt-6 mb-1">Across every mix of priorities</h3>
-      <p className="mb-2">{plans.map(r => `${r.plan.name} is best in ${pct(shares[r.plan.id])}`).join(', ')} of the combinations we tried.</p>
+      <p className="mb-2">{plans.map(r => `${r.plan.name} is best in ${pct(shares[r.plan.id])}`).join(', ')} of the combinations I tried.</p>
       <p className="text-sm text-slate-600">Every combination counts equally here. This shows how stable the advice is, not how likely a plan is to be right.</p>
-    </Section>
+    </>
   );
 };
