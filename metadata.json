@@ -1,0 +1,6 @@
+{
+  "name": "Veritas AI - Fact Checker",
+  "description": "Intelligent fact-checking tool powered by Google Gemini and Google Search to verify rumors, news, and medical claims.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
