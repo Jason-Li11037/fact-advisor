@@ -1,20 +1,16 @@
-import type { Criterion, Weights } from '../types.ts';
+import type { Criterion, Scored, Status } from '../types.ts';
 
 export const LABEL: Record<Criterion, string> = {
-  cost: 'Low yearly cost',
-  doctor: 'Keep my doctor',
-  daycare: 'Keep my daycare',
-  protection: 'Protection from large bills',
+  doctor: 'Doctor', daycare: 'Day care', medications: 'Medications', allowance: 'Allowance', transportation: 'Transportation',
 };
-
-export const PLAN_COLOR: Record<string, string> = { A: '#257de0', B: '#f47230', C: '#00b894', D: '#f2a600', E: '#ee7fac' };
-
-export const PRESETS: { name: string; weights: Weights }[] = [
-  { name: 'Consider everything equally', weights: { cost: 25, doctor: 25, daycare: 25, protection: 25 } },
-  { name: 'Save money', weights: { cost: 80, doctor: 5, daycare: 10, protection: 5 } },
-  { name: 'Keep my care', weights: { cost: 15, doctor: 40, daycare: 35, protection: 10 } },
-  { name: 'Avoid big bills', weights: { cost: 10, doctor: 15, daycare: 5, protection: 70 } },
-];
-
-export const usd = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`;
-export const pct = (n: number) => `${Math.round(n * 100)}%`;
+export const MEANING: Record<Criterion, string> = {
+  doctor: 'Keep your doctor', daycare: 'Keep your day care center', medications: 'Cover your medications',
+  allowance: 'A higher monthly allowance', transportation: 'Rides to your appointments',
+};
+export const STATUS: Record<Status, string> = {
+  published: 'Published', reported: 'Reported, not yet confirmed', illustrative: 'Illustrative', unverified: 'Unverified',
+};
+export const pct = (x: number) => `${Math.round(x * 100)}%`;
+const points = (x: number) => (x * 100).toFixed(1);
+export const scoreText = (r: Scored) => (r.high - r.low < 1e-9 ? points(r.low) : `${points(r.low)}–${points(r.high)}`);
+export const list = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);

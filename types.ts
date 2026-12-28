@@ -1,42 +1,32 @@
-export type Criterion = 'cost' | 'doctor' | 'daycare' | 'protection';
-export type Weights = Record<Criterion, number>;
+export type Criterion = 'doctor' | 'daycare' | 'medications' | 'allowance' | 'transportation';
+export type Ratings = Record<Criterion, number>;
 
-/** What could be read from the question. Undefined means the user did not say. */
-export interface Extracted {
-  inDomain: boolean;
-  age?: number;
-  location?: string;
-  income?: number;
-  householdSize?: number;
-  doctor?: string;
-  daycare: boolean;
-  daycarePerWeek?: number;
-  mustKeepDoctor: boolean;
-  mustKeepDaycare: boolean;
+/** Where a value stands. An unverified value is never read as "no". */
+export type Status = 'published' | 'reported' | 'illustrative' | 'unverified';
+
+export interface Plan {
+  name: string;
+  short: string;
+  planId: string; // CMS contract and plan number
+}
+
+/** One cell of the decision matrix, with the evidence behind it. */
+export interface Entry {
+  value: number | null; // x_jk; null = unverified
+  shown: string;
+  source: string;
+  status: Status;
 }
 
 export interface Profile {
-  age: number;
-  income: number;
-  householdSize: number;
+  zip: string;
+  county: string;
   doctor?: string;
-  daycare: boolean;
-  primaryVisits: number;
-  specialistVisits: number;
+  center?: string;
+  medications: string[];
 }
 
-export interface Plan {
-  id: string;
-  name: string;
-  premium: number; // per month
-  primaryCopay: number;
-  specialistCopay: number;
-  prescriptions: number; // estimated per year
-  outOfPocketMax: number;
-  networkDoctors: string[];
-  /** null = could not be verified, which is not the same as "no". */
-  daycareCovered: boolean | null;
-}
+export interface Row { plan: Plan; entries: Record<Criterion, Entry> }
 
-export type Scores = Record<Criterion, number | null>;
-export interface Ranked { plan: Plan; scores: Scores; cost: number; utility: number }
+/** low and high differ only when an entry is unverified. */
+export interface Scored extends Row { low: number; high: number }

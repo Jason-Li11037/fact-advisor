@@ -1,16 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Scale } from 'lucide-react';
-import type { Weights } from './types.ts';
-import { EXAMPLE, GREETING, initialState, respond, setWeights, suggestions, type ChatState, type Reply } from './lib/chat.ts';
-import { activeCriteria, normalize } from './lib/decision.ts';
-import { LABEL, pct } from './lib/labels.ts';
+import type { Ratings } from './types.ts';
+import { GREETING, QUESTION, initialState, profileOf, respond, setRatings, suggestions, type ChatState, type Reply } from './lib/chat.ts';
+import { LABEL } from './lib/labels.ts';
+import { criteriaFor } from './lib/tools.ts';
 import { Header } from './components/Header.tsx';
 import { Composer } from './components/Composer.tsx';
-import { Understood } from './components/Understood.tsx';
-import { Eligibility, PlanTable } from './components/Evidence.tsx';
-import { Recommendation } from './components/Recommendation.tsx';
-import { Sensitivity } from './components/Sensitivity.tsx';
-import { WeightSliders } from './components/WeightSliders.tsx';
+import { Template } from './components/Template.tsx';
+import { PlanList } from './components/PlanList.tsx';
+import { RatingSliders } from './components/RatingSliders.tsx';
+import { Matrix } from './components/Matrix.tsx';
+import { Advice } from './components/Advice.tsx';
 
 type Entry = { from: 'you'; text: string } | { from: 'advisor'; replies: Reply[] };
 const REPLY_DELAY = 450;
@@ -46,10 +46,9 @@ function App() {
     }, REPLY_DELAY);
   };
   const send = (text: string) => { if (!busy) exchange(text, respond(state, text)); };
-  const applyWeights = (w: Weights) => {
-    const active = activeCriteria(setWeights(state, w).state.facts as Parameters<typeof activeCriteria>[0]);
-    const share = normalize(w, active);
-    exchange(`My priorities: ${active.map(c => `${LABEL[c].toLowerCase()} ${pct(share[c])}`).join(', ')}`, setWeights(state, w));
+  const applyRatings = (r: Ratings) => {
+    const said = criteriaFor(profileOf(state)).map(c => `${LABEL[c].toLowerCase()} ${r[c]}`).join(', ');
+    exchange(said[0].toUpperCase() + said.slice(1), setRatings(state, r));
   };
   const reset = () => { window.clearTimeout(timer.current); setBusy(false); setEntries([]); setState(initialState); };
 
@@ -57,12 +56,11 @@ function App() {
   const show = (r: Reply, isLatest: boolean) => {
     switch (r.kind) {
       case 'text': return <p>{r.text}</p>;
-      case 'understood': return <Understood found={r.found} />;
-      case 'eligibility': return <Eligibility profile={r.profile} />;
-      case 'plans': return <PlanTable profile={r.profile} />;
-      case 'recommendation': return <Recommendation basis={r.basis} />;
-      case 'sensitivity': return <Sensitivity basis={r.basis} />;
-      case 'weights': return <WeightSliders basis={r.basis} disabled={busy || !isLatest} onApply={applyWeights} />;
+      case 'template': return <Template mentioned={r.mentioned} />;
+      case 'plans': return <PlanList profile={r.profile} />;
+      case 'ratings': return <RatingSliders basis={r.basis} disabled={busy || !isLatest} onApply={applyRatings} />;
+      case 'matrix': return <Matrix basis={r.basis} />;
+      case 'advice': return <Advice basis={r.basis} />;
     }
   };
 
@@ -70,10 +68,10 @@ function App() {
     <div className="h-screen supports-[height:100dvh]:h-[100dvh] flex flex-col bg-slate-50 text-slate-900">
       <Header onReset={reset} />
       <main className="flex-1 overflow-y-auto">
-        <div className="max-w-3xl mx-auto px-4 py-6 space-y-6" role="log" aria-label="Conversation">
+        <div className="max-w-4xl mx-auto px-4 py-6 space-y-6" role="log" aria-label="Conversation">
           <FromAdvisor>
             <Bubble><p>{GREETING}</p></Bubble>
-            {!entries.length && <button onClick={() => send(EXAMPLE)} className="text-left px-4 py-3 border border-blue-300 rounded-2xl text-blue-900 hover:bg-blue-50">{EXAMPLE}</button>}
+            {!entries.length && <button onClick={() => send(QUESTION)} className="text-left px-4 py-3 border border-blue-300 rounded-2xl text-blue-900 hover:bg-blue-50">{QUESTION}</button>}
           </FromAdvisor>
           {entries.map((e, i) => e.from === 'you'
             ? <div key={i} ref={i === lastYou ? lastQuestion : undefined} className="flex justify-end scroll-mt-6">

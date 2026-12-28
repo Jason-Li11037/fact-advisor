@@ -1,6 +1,6 @@
 # Fact Advisor
 
-Fact Advisor turns a personal question into a transparent decision. You talk to it in a chat, one question and one answer at a time. It covers one decision: which health insurance plan fits an older adult in New York.
+Fact Advisor turns a vague question into a decision you can check. You talk to it in a chat, one question and one answer at a time. It covers one decision: which Medicare plan fits a person in Morris County, New Jersey who has both Medicare and Medicaid.
 
 ## Run
 
@@ -11,27 +11,27 @@ npm install
 npm run dev
 ```
 
-`npm test` checks the calculations. `npm run typecheck` checks types.
+`npm test` checks the conversation and the calculations. `npm run typecheck` checks types.
 
 ## How it works
 
-1. **Understand** the question and ask for missing facts (`lib/extract.ts`).
-2. **Plan** which information is needed. Criteria the user did not mention are skipped.
-3. **Compare** the plans on verified facts. Unverified is never treated as "no".
-4. **Rank** plans with `U = sum(w * s)`, after removing plans that fail a requirement (`lib/decision.ts`).
-5. **Test** how the advice changes when the priorities change.
+1. **Retrieve.** Read the question into a template, mark each field as stated, ambiguous or missing, and ask for what is missing (`lib/chat.ts`).
+2. **Populate.** Find the plans the person may join (rows), then look up each criterion (columns). Every value carries its source and status (`lib/tools.ts`).
+3. **Weight.** Hard constraints remove plans. Ratings from 0 to 10 are divided by their sum to give weights.
+4. **Optimize.** Score each remaining plan with `sum(w_k * u_k(x_jk))` and recommend the highest (`lib/decision.ts`).
 
-`lib/chat.ts` decides what to say next. It follows fixed rules, so the same conversation always gives the same answers.
-
-Costs are scored against a $0–$2,000 range and out-of-pocket maximums against $0–$5,000. Doctor and daycare are 0 or 1.
+An unverified value is never read as "no". The plan gets a score range, and a plan is recommended only if its lowest score is above every other plan's highest.
 
 ## What is real and what is not
 
 | Part | Status |
 |---|---|
-| Cost calculation, filtering, ranking, sensitivity analysis | Implemented and tested |
-| Program screening | Simplified rules, 2026 federal poverty guidelines |
-| Reading the question | Simple text rules; a language model is planned |
-| Plans, prices, doctor network, daycare coverage | Illustrative data; live retrieval is planned |
+| Plan names, plan IDs and service area | Real: CMS plan file, December 2026 |
+| Eligibility rules | Real: New Jersey Department of Human Services |
+| Constraints, weights, scores, score ranges | Implemented and tested |
+| Allowances | Reported 2027 amounts, not yet confirmed |
+| Doctor, day care, medication and transportation values | Illustrative |
+| Reading the messages | Fixed text rules; a language model is planned |
+| Lookups | Local data behind tool-style functions; Model Context Protocol servers and Fact Tracker checks are planned |
 
 The original fact checker is the first commit on `main`.

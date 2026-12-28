@@ -1,115 +1,55 @@
-import type { Criterion, Plan, Profile, Ranked, Scores, Weights } from '../types.ts';
-import { DIRECTORY_DOCTORS } from '../data/plans.ts';
+import type { Criterion, Profile, Ratings, Row, Scored } from '../types.ts';
+import { ALL_CRITERIA, buildMatrix, criteriaFor } from './tools.ts';
 
-export const COST_REFERENCE = 2000;
-export const OUT_OF_POCKET_REFERENCE = 5000;
-export const ALL_CRITERIA: Criterion[] = ['cost', 'doctor', 'daycare', 'protection'];
-
-const clamp = (x: number) => Math.min(1, Math.max(0, x));
-const EPS = 1e-9;
-
-/** Only criteria relevant to this question are used. */
-export const activeCriteria = (p: Profile): Criterion[] =>
-  ALL_CRITERIA.filter(c => (c === 'doctor' ? !!p.doctor : c === 'daycare' ? p.daycare : true));
-
-export const annualCost = (plan: Plan, p: Profile) =>
-  12 * plan.premium + p.primaryVisits * plan.primaryCopay + p.specialistVisits * plan.specialistCopay + plan.prescriptions;
-
-export function score(plan: Plan, p: Profile): Scores {
-  const inNetwork = p.doctor && DIRECTORY_DOCTORS.includes(p.doctor) ? plan.networkDoctors.includes(p.doctor) : null;
-  const binary = (v: boolean | null) => (v === null ? null : v ? 1 : 0);
-  return {
-    cost: clamp(1 - annualCost(plan, p) / COST_REFERENCE),
-    doctor: binary(inNetwork),
-    daycare: binary(plan.daycareCovered),
-    protection: clamp(1 - plan.outOfPocketMax / OUT_OF_POCKET_REFERENCE),
-  };
+/** w_k = r_k / sum of ratings. No stated preference gives every criterion 1/K. */
+export function toWeights(ratings: Ratings, criteria: Criterion[]): Ratings {
+  const total = criteria.reduce((s, c) => s + ratings[c], 0);
+  const w = Object.fromEntries(ALL_CRITERIA.map(c => [c, 0])) as Ratings;
+  for (const c of criteria) w[c] = total > 0 ? ratings[c] / total : 1 / criteria.length;
+  return w;
 }
 
-/** Rescale the weights of the active criteria to sum to 1; all zero means equal. */
-export function normalize(w: Weights, active: Criterion[]): Weights {
-  const total = active.reduce((s, c) => s + w[c], 0);
-  const out: Weights = { cost: 0, doctor: 0, daycare: 0, protection: 0 };
-  for (const c of active) out[c] = total > 0 ? w[c] / total : 1 / active.length;
-  return out;
+/** u_k: puts an entry on a 0 to 1 scale. An unverified entry could be anywhere on it. */
+function utility(row: Row, c: Criterion, p: Profile, highestAllowance: number): [low: number, high: number] {
+  const x = row.entries[c].value;
+  if (x === null) return [0, 1];
+  const u = c === 'medications' ? x / p.medications.length : c === 'allowance' ? x / highestAllowance : x;
+  return [u, u];
 }
-
-const utility = (s: Scores, w: Weights, active: Criterion[]) =>
-  active.reduce((sum, c) => sum + w[c] * (s[c] as number), 0);
 
 export interface Decision {
-  ranked: Ranked[];
-  excluded: { plan: Plan; failed: Criterion[] }[];
-  pending: { plan: Plan; unknown: Criterion[] }[];
+  criteria: Criterion[];
+  weights: Ratings;
+  ranked: Scored[];
+  excluded: { row: Row; failed: Criterion[] }[];
+  /** Set only when no other plan could still overtake it. */
+  best?: Scored;
 }
 
-/** Filter on requirements, set aside unverified plans, rank the rest by U = sum(w * s). */
-export function decide(plans: Plan[], p: Profile, weights: Weights, required: Criterion[]): Decision {
-  const active = activeCriteria(p);
-  const w = normalize(weights, active);
-  const result: Decision = { ranked: [], excluded: [], pending: [] };
-  for (const plan of plans) {
-    const scores = score(plan, p);
-    const failed = required.filter(c => active.includes(c) && scores[c] === 0);
-    const unknown = active.filter(c => scores[c] === null);
-    if (failed.length) result.excluded.push({ plan, failed });
-    else if (unknown.length) result.pending.push({ plan, unknown });
-    else result.ranked.push({ plan, scores, cost: annualCost(plan, p), utility: utility(scores, w, active) });
-  }
-  result.ranked.sort((a, b) => b.utility - a.utility || a.cost - b.cost);
-  return result;
-}
-
-/** Utility of a plan when cost gets weight t and the rest keep their proportions. */
-export function utilityAtCostWeight(r: Ranked, weights: Weights, active: Criterion[], t: number) {
-  const others = active.filter(c => c !== 'cost');
-  const rest = normalize(weights, others);
-  return t * (r.scores.cost as number) + (1 - t) * utility(r.scores, rest, others);
-}
-
-export interface Segment { from: number; to: number; planId: string }
-
-/** Exact ranges of the cost weight over which each plan is the best choice. */
-export function bestByCostWeight(ranked: Ranked[], weights: Weights, active: Criterion[]): Segment[] {
-  if (!ranked.length) return [];
-  const at = (r: Ranked, t: number) => utilityAtCostWeight(r, weights, active, t);
-  const cuts = [0, 1];
-  ranked.forEach((a, i) => ranked.slice(i + 1).forEach(b => {
-    const d0 = at(a, 0) - at(b, 0);
-    const d1 = at(a, 1) - at(b, 1);
-    if (d0 * d1 < 0) cuts.push(d0 / (d0 - d1));
-  }));
-  cuts.sort((a, b) => a - b);
-  const segments: Segment[] = [];
-  for (let i = 1; i < cuts.length; i++) {
-    if (cuts[i] - cuts[i - 1] < EPS) continue;
-    const mid = (cuts[i] + cuts[i - 1]) / 2;
-    const best = ranked.reduce((x, y) => (at(y, mid) > at(x, mid) + EPS ? y : x));
-    const last = segments[segments.length - 1];
-    if (last?.planId === best.plan.id) last.to = cuts[i];
-    else segments.push({ from: cuts[i - 1], to: cuts[i], planId: best.plan.id });
-  }
-  return segments;
-}
-
-/** Share of an even grid over all possible weights in which each plan is best; ties are split. */
-export function preferenceShares(ranked: Ranked[], active: Criterion[], steps = 20): Record<string, number> {
-  const wins: Record<string, number> = Object.fromEntries(ranked.map(r => [r.plan.id, 0]));
-  if (!ranked.length) return wins;
-  let count = 0;
-  const visit = (i: number, left: number, w: Weights) => {
-    if (i === active.length - 1) {
-      w[active[i]] = left / steps;
-      const us = ranked.map(r => utility(r.scores, w, active));
-      const top = Math.max(...us);
-      const winners = ranked.filter((_, k) => us[k] > top - EPS);
-      winners.forEach(r => { wins[r.plan.id] += 1 / winners.length; });
-      count++;
-      return;
+/** Remove plans that fail a hard constraint, then rank the feasible set by the sum of w_k * u_k(x_jk). */
+export function decide(p: Profile, ratings: Ratings, required: Criterion[]): Decision {
+  const criteria = criteriaFor(p);
+  const weights = toWeights(ratings, criteria);
+  const matrix = buildMatrix(p);
+  // The highest allowance is taken over all eligible plans, so a constraint does not rescale the scores.
+  const highest = Math.max(...matrix.map(r => r.entries.allowance.value ?? 0));
+  const ranked: Scored[] = [];
+  const excluded: Decision['excluded'] = [];
+  for (const row of matrix) {
+    const failed = required.filter(c => criteria.includes(c) && row.entries[c].value === 0);
+    if (failed.length) { excluded.push({ row, failed }); continue; }
+    let low = 0, high = 0;
+    for (const c of criteria) {
+      const [a, b] = utility(row, c, p, highest);
+      low += weights[c] * a;
+      high += weights[c] * b;
     }
-    for (let k = 0; k <= left; k++) { w[active[i]] = k / steps; visit(i + 1, left - k, w); }
-  };
-  visit(0, steps, { cost: 0, doctor: 0, daycare: 0, protection: 0 });
-  for (const id in wins) wins[id] /= count;
-  return wins;
+    ranked.push({ ...row, low, high });
+  }
+  ranked.sort((a, b) => b.high - a.high || b.low - a.low);
+  const [first, ...rest] = ranked;
+  const certain = first && rest.every(r => first.low > r.high);
+  return { criteria, weights, ranked, excluded, best: certain ? first : undefined };
 }
+
+export const unverified = (row: Row, criteria: Criterion[]) => criteria.filter(c => row.entries[c].value === null);
