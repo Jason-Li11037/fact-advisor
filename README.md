@@ -13,6 +13,15 @@ npm run dev
 
 `npm test` checks the conversation and the calculations. `npm run typecheck` checks types.
 
+## Deploy with Portainer
+
+The page is static: it needs no secrets, no database and no volumes. `compose.yml` is the stack text.
+
+- **From a file:** build with `docker buildx build --platform linux/amd64 -t fact-advisor:1.0 --load .`, save it with `docker save fact-advisor:1.0 -o fact-advisor-1.0.tar`, import the file under Images in Portainer, then deploy the stack.
+- **From GitHub:** every push to `main` publishes `ghcr.io/<owner>/<repository>:latest`. Set the stack variable `FACT_ADVISOR_IMAGE` to that name.
+
+`FACT_ADVISOR_PORT` sets the port on the server (24600 by default).
+
 ## How it works
 
 1. **Retrieve.** Read the question into a template, mark each field as stated, ambiguous or missing, and ask for what is missing (`lib/chat.ts`).

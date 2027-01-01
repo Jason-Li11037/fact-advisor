@@ -1,0 +1,12 @@
+# Portainer stack. Needs no secrets, no volumes and no database.
+# FACT_ADVISOR_PORT (optional): the port on the server. Default 24600.
+services:
+  fact-advisor:
+    image: ${FACT_ADVISOR_IMAGE:-fact-advisor:1.0}
+    restart: unless-stopped
+    ports:
+      - "${FACT_ADVISOR_PORT:-24600}:8080"
+    mem_limit: 128m
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
