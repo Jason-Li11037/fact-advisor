@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { QUESTION, decideFor, explain, initialState, profileOf, respond, setRatings, suggestions, type Basis, type ChatState } from '../lib/chat.ts';
-import { decide } from '../lib/decision.ts';
+import { QUESTION, STARTERS, decideFor, explain, followUps, initialState, profileOf, promptFor, respond, setRatings, summary, type Basis, type ChatState } from '../lib/chat.ts';
+import { contributions, decide } from '../lib/decision.ts';
 import { scoreText } from '../lib/labels.ts';
 import type { Ratings } from '../types.ts';
 
@@ -28,10 +28,22 @@ test('scores match the technical report', () => {
   assert.deepEqual(Object.values(decideFor(basis(s)).weights), [0.35, 0.3, 0.15, 0.1, 0.1]);
 });
 
+test('the starting ratings are the ones in the technical report', () => {
+  assert.deepEqual(ready.ratings, REPORT);
+  assert.deepEqual(scores(basis(setRatings(ready, ready.ratings).state)), { Wellpoint: '99.0', Horizon: '70.0', Aetna: '63.5', UHC: '62.0', Wellcare: '55.3' });
+});
+
+test('the points shown for each criterion add up to the score', () => {
+  const b = basis(setRatings(ready, REPORT).state), d = decideFor(b);
+  for (const r of d.ranked) assert.ok(Math.abs(contributions(r, d, b.profile).reduce((s, x) => s + x.low, 0) - r.low * 100) < 1e-9);
+});
+
 test('typed ratings work like the sliders, and out-of-range numbers are refused', () => {
   assert.deepEqual(respond(ready, '7, 6, 3, 2, 2').state.ratings, REPORT);
   assert.equal(respond(ready, '7, 6, 3, 2, 12').state.stage, 'ratings');
   assert.equal(respond(ready, '7, 6').state.stage, 'ratings');
+  const later = respond(setRatings(ready, REPORT).state, 'Doctor 0, day care 0, medications 0, allowance 10, transportation 0').state;
+  assert.equal(decideFor(basis(later)).best?.plan.short, 'Horizon');
 });
 
 test('no preference, or all zeros, gives equal weights', () => {
@@ -90,11 +102,21 @@ test('only what the person mentioned is asked for', () => {
 });
 
 test('every suggested answer is understood', () => {
+  for (const line of STARTERS) assert.equal(respond(initialState, line).state.stage, 'facts', line);
   let s = initialState;
-  for (const line of [...FACTS, 'No, I am flexible']) { s = respond(s, line).state; }
-  s = setRatings(s, REPORT).state;
-  for (const option of suggestions(s)) {
+  for (const line of FACTS) {
+    s = respond(s, line).state;
+    for (const option of promptFor(s)!.options) assert.notDeepEqual(respond(s, option).state, s, option);
+  }
+  assert.deepEqual(respond(s, 'I will not change my doctor or my day care center').state.required, ['doctor', 'daycare']);
+  s = setRatings(ready, REPORT).state;
+  for (const option of followUps(s)) {
     const r = respond(s, option).replies[0];
     assert.ok(r.kind !== 'text' || !r.text.startsWith('I am not sure'), option);
   }
+});
+
+test('a saved decision shows its progress', () => {
+  assert.deepEqual(summary(talk(FACTS.slice(0, 2))), { title: 'Doctor and day care', status: 'Question 2 of 6' });
+  assert.equal(summary(setRatings(ready, REPORT).state).status, 'Best match: Wellpoint');
 });

@@ -29,21 +29,22 @@ export interface ChatState {
 }
 
 export const QUESTION = 'I need to keep seeing my doctor and go to my adult day care center three times a week. Which plan should I choose?';
-export const GREETING = 'Hello! Tell me what you need from your Medicare plan, in your own words. I will ask for anything that is missing, then compare the plans you can choose.';
-const START_RATING = 5;
-const EVEN: Ratings = { doctor: START_RATING, daycare: START_RATING, medications: START_RATING, allowance: START_RATING, transportation: START_RATING };
+export const STARTERS = [QUESTION, 'I do not want to lose my doctor. Which Medicare plan should I choose?', 'Which Medicare plan covers all of my medications?'];
+/** Starting point for the sliders: the same ratings as the worked case in the technical report (35, 30, 15, 10 and 10%). */
+export const START: Ratings = { doctor: 7, daycare: 6, medications: 3, allowance: 2, transportation: 2 };
+const EVEN: Ratings = { doctor: 5, daycare: 5, medications: 5, allowance: 5, transportation: 5 };
 
 export const initialState: ChatState = {
-  stage: 'question', mentioned: { doctor: false, daycare: false }, answers: {}, confirming: false, ratings: EVEN, required: [],
+  stage: 'question', mentioned: { doctor: false, daycare: false }, answers: {}, confirming: false, ratings: START, required: [],
 };
 
-const FIELDS: { key: Field; ask: string; quick: string[] }[] = [
-  { key: 'zip', ask: 'What is your ZIP code? Plans differ from county to county.', quick: ['07940'] },
-  { key: 'coverage', ask: 'Do you have Medicare Parts A and B, and also full NJ Medicaid benefits?', quick: ['Yes, I have both', 'No, only Medicare'] },
-  { key: 'pace', ask: 'Are you enrolled in PACE, the Program of All-Inclusive Care for the Elderly?', quick: ['No', 'Yes'] },
-  { key: 'doctor', ask: 'What is your doctor’s name, and where is the office?', quick: ['Dr. Li, in Madison'] },
-  { key: 'center', ask: 'What is the name of your day care center?', quick: [CENTER.name] },
-  { key: 'medications', ask: 'You did not mention medications, but they can change which plan fits. Which ones do you take, and at what dose?', quick: ['Metformin 500 mg, losartan 50 mg, atorvastatin 20 mg, amlodipine 5 mg and sitagliptin 100 mg', 'I take none'] },
+const FIELDS: { key: Field; ask: string; options?: string[] }[] = [
+  { key: 'zip', ask: 'What is your ZIP code? Plans differ from county to county.' },
+  { key: 'coverage', ask: 'Do you have Medicare Parts A and B, and also full NJ Medicaid benefits?', options: ['Yes, I have both', 'No, only Medicare'] },
+  { key: 'pace', ask: 'Are you enrolled in PACE, the Program of All-Inclusive Care for the Elderly?', options: ['No', 'Yes'] },
+  { key: 'doctor', ask: 'What is your doctor’s name, and where is the office?' },
+  { key: 'center', ask: 'What is the name of your day care center?' },
+  { key: 'medications', ask: 'You did not mention medications, but they can change which plan fits. Which ones do you take, and at what dose?' },
 ];
 const fieldsFor = (m: Mentioned) => FIELDS.filter(f => (f.key === 'doctor' ? m.doctor : f.key === 'center' ? m.daycare : true));
 const nextField = (s: ChatState) => fieldsFor(s.mentioned).find(f => s.answers[f.key] === undefined);
@@ -60,7 +61,12 @@ const isNo = (t: string) => /^\s*(no|nope|not)\b|\b(don't|do not|only medicare|o
 const isYes = (t: string) => /^\s*(yes|yeah|yep|correct|right|i do|i have both|both)\b/i.test(t);
 
 const CONSTRAINT_ASK = 'Is there anything you will not give up? I remove every plan that fails it.';
-const RATING_ASK = 'How much does each of these matter to you, from 0 to 10? I added a few that people often forget. Set one to 0 to leave it out.';
+const RATING_ASK = 'How much does each of these matter to you, from 0 to 10? Set one to 0 to leave it out.';
+const ratingIntro = (m: Mentioned) => `${RATING_ASK} ${m.doctor || m.daycare ? 'As a starting point, I rated what you mentioned higher and added a few things people often forget.' : 'I added a few things people often forget.'}`;
+function readRatings(text: string, active: Criterion[]): Ratings | undefined {
+  const n = (text.match(/\b\d+\b/g) ?? []).map(Number);
+  return n.length === active.length && n.every(x => x <= 10) ? { ...EVEN, ...Object.fromEntries(active.map((c, i) => [c, n[i]])) } as Ratings : undefined;
+}
 
 function start(text: string): Turn {
   const t = text.toLowerCase();
@@ -98,7 +104,7 @@ function collect(state: ChatState, text: string): Turn {
       return county ? record(state, { zip }, `${zip} is in ${county}, New Jersey.`) : again(`I only have plan data for Morris County, New Jersey, so I cannot compare plans for ${zip} yet.`);
     }
     case 'coverage':
-      if (isNo(text)) return stop(state, 'The plans I compare are for people who have both Medicare Parts A and B and full NJ Medicaid benefits, so none of them fits. Your State Health Insurance Assistance Program can help you with other plans. Choose “Start over” to try again.');
+      if (isNo(text)) return stop(state, 'The plans I compare are for people who have both Medicare Parts A and B and full NJ Medicaid benefits, so none of them fits. Your State Health Insurance Assistance Program can help you with other plans. Choose “New decision” to try again.');
       return isYes(text) ? record(state, { coverage: true }) : again('Please answer yes or no.');
     case 'pace':
       if (isYes(text)) return stop(state, 'People enrolled in PACE cannot also join one of these plans. Please speak with your PACE provider before you change anything.');
@@ -148,7 +154,7 @@ function advise(before: ChatState, change: Partial<ChatState>): Turn {
     const was = decideFor(basisOf(before)).best?.plan;
     if (was && now) lead = [say(was === now ? `My advice stays the same: ${now.name}.` : `That changes my advice from ${was.name} to ${now.name}.`)];
   }
-  return { state, replies: [...lead, { kind: 'matrix', basis }, { kind: 'advice', basis }] };
+  return { state, replies: [...lead, { kind: 'advice', basis }, { kind: 'matrix', basis }] };
 }
 
 export const decideFor = (b: Basis): Decision => decide(b.profile, b.ratings, b.required);
@@ -216,6 +222,8 @@ function calculation(b: Basis, name: string): string | undefined {
 function followUp(state: ChatState, text: string): Turn {
   const b = basisOf(state), p = b.profile;
   const keep = (...replies: Reply[]): Turn => ({ state, replies });
+  const ratings = readRatings(text, criteriaFor(p));
+  if (ratings) return advise(state, { ratings });
   const plan = text.match(/\b(wellpoint|horizon|aetna|uhc|wellcare)\b/i)?.[0];
   if (plan) return keep(say(calculation(b, plan)!));
   if (/\brating|\bweights?\b|\bpriorit/i.test(text)) return keep(say(RATING_ASK), { kind: 'ratings', basis: b });
@@ -235,31 +243,44 @@ export function respond(state: ChatState, text: string): Turn {
   switch (state.stage) {
     case 'question': return start(text);
     case 'facts': return collect(state, text);
-    case 'ineligible': return { state, replies: [say('Please choose “Start over” to begin a new question.')] };
+    case 'ineligible': return { state, replies: [say('Please choose “New decision” to ask something else.')] };
     case 'constraints': {
       const required = readConstraints(text, profileOf(state));
       if (!required) return { state, replies: [say(`I can hold a plan to keeping your doctor, your day care center, your medications or your rides. ${CONSTRAINT_ASK}`)] };
       const next: ChatState = { ...state, required, stage: 'ratings' };
-      return { state: next, replies: [say(RATING_ASK), { kind: 'ratings', basis: basisOf(next) }] };
+      return { state: next, replies: [say(ratingIntro(state.mentioned)), { kind: 'ratings', basis: basisOf(next) }] };
     }
     case 'ratings': {
       if (/\b(no preference|equal|same)\b/i.test(text)) return advise(state, { ratings: EVEN });
-      const n = (text.match(/\b\d+\b/g) ?? []).map(Number), active = criteriaFor(profileOf(state));
-      if (n.length === active.length && n.every(x => x <= 10)) return advise(state, { ratings: { ...EVEN, ...Object.fromEntries(active.map((c, i) => [c, n[i]])) } as Ratings });
+      const active = criteriaFor(profileOf(state)), ratings = readRatings(text, active);
+      if (ratings) return advise(state, { ratings });
       return { state, replies: [say(`Please use the sliders above, or give me ${active.length} numbers from 0 to 10 in this order: ${list(active.map(c => LABEL[c].toLowerCase()))}.`)] };
     }
     case 'advice': return followUp(state, text);
   }
 }
 
-/** Suggested answers shown above the text box. */
-export function suggestions(state: ChatState): string[] {
-  if (state.stage === 'facts') return state.confirming ? ['Yes, that is my doctor', 'No'] : nextField(state)!.quick;
-  if (state.stage === 'question' || state.stage === 'ineligible') return [];
-  const active = criteriaFor(profileOf(state));
-  if (state.stage === 'constraints') return ['No, I am flexible', ...(active.includes('daycare') ? ['I will not change my day care center'] : []), ...(active.includes('doctor') ? ['I will not change my doctor'] : [])];
-  if (state.stage === 'ratings') return ['I have no preference'];
-  const d = decideFor(basisOf(state)), top = d.ranked[0], second = d.ranked[1];
+/** What the message box should help with next. */
+export interface Prompt { field: Field | 'confirm' | 'constraints'; step?: number; total?: number; options: string[] }
+export function promptFor(state: ChatState): Prompt | undefined {
+  if (state.stage === 'facts') {
+    const field = nextField(state)!, all = fieldsFor(state.mentioned);
+    const at = { step: all.indexOf(field) + 1, total: all.length };
+    return state.confirming ? { field: 'confirm', ...at, options: ['Yes, that is my doctor', 'No'] } : { field: field.key, ...at, options: field.options ?? [] };
+  }
+  if (state.stage !== 'constraints') return undefined;
+  const active = criteriaFor(profileOf(state)), daycare = active.includes('daycare'), doctor = active.includes('doctor');
+  return { field: 'constraints', options: [
+    'No, I am flexible',
+    ...(daycare ? ['I will not change my day care center'] : []), ...(doctor ? ['I will not change my doctor'] : []),
+    ...(daycare && doctor ? ['I will not change my doctor or my day care center'] : []),
+  ] };
+}
+
+/** Follow-up questions offered under the latest answer. */
+export function followUps(state: ChatState): string[] {
+  if (state.stage !== 'advice') return [];
+  const active = criteriaFor(profileOf(state)), { ranked: [top, second] } = decideFor(basisOf(state));
   const flip = (c: Criterion, what: string) => (!active.includes(c) ? [] : [state.required.includes(c) ? `I could change my ${what}` : `I will not change my ${what}`]);
   return [
     ...(top ? [`How was ${top.plan.short} scored?`] : []), ...(second ? [`Why not ${second.plan.short}?`] : []),
@@ -267,3 +288,12 @@ export function suggestions(state: ChatState): string[] {
   ];
 }
 
+/** Name and progress of a saved decision, for the sidebar. */
+export function summary(s: ChatState): { title: string; status: string } {
+  const { doctor, daycare } = s.mentioned;
+  const title = s.stage === 'question' ? 'New decision' : doctor && daycare ? 'Doctor and day care' : doctor ? 'Keep my doctor' : daycare ? 'Keep my day care' : 'Choose a Medicare plan';
+  const p = promptFor(s);
+  if (s.stage === 'facts') return { title, status: `Question ${p!.step} of ${p!.total}` };
+  if (s.stage === 'advice') { const best = decideFor(basisOf(s)).best; return { title, status: best ? `Best match: ${best.plan.short}` : 'No clear match yet' }; }
+  return { title, status: { question: 'Not started', constraints: 'Ready to compare', ratings: 'Ready to compare', ineligible: 'Not eligible' }[s.stage] };
+}

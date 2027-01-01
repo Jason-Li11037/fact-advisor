@@ -5,20 +5,27 @@ import { toWeights } from '../lib/decision.ts';
 import { MEANING, pct } from '../lib/labels.ts';
 import { criteriaFor } from '../lib/tools.ts';
 
-export const RatingSliders: React.FC<{ basis: Basis; disabled: boolean; onApply: (r: Ratings) => void }> = ({ basis, disabled, onApply }) => {
-  const [ratings, setRatings] = useState(basis.ratings);
-  const active = criteriaFor(basis.profile);
-  const weights = toWeights(ratings, active);
+export const Sliders: React.FC<{ basis: Basis; ratings: Ratings; disabled?: boolean; onChange: (r: Ratings) => void }> = ({ basis, ratings, disabled, onChange }) => {
+  const active = criteriaFor(basis.profile), weights = toWeights(ratings, active);
   return <>
-    {active.map(c => (
-      <label key={c} className="grid grid-cols-[1fr_auto] sm:grid-cols-[15rem_1fr_2rem_4.5rem] items-center gap-x-4 gap-y-1 py-2">
+    <div className="divide-y divide-line border-y border-line">{active.map(c => (
+      <label key={c} className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 py-2.5">
         <span>{MEANING[c]}</span>
-        <input type="range" min={0} max={10} step={1} value={ratings[c]} disabled={disabled} onChange={e => setRatings({ ...ratings, [c]: Number(e.target.value) })} className="w-full accent-blue-600 order-3 sm:order-none col-span-2 sm:col-span-1" />
-        <span className="tabular-nums font-medium text-right hidden sm:block">{ratings[c]}</span>
-        <span className="tabular-nums text-slate-600 text-right"><span className="sm:hidden font-medium text-slate-900">{ratings[c]} · </span>{pct(weights[c])}</span>
+        <span className="tabular-nums"><span className="font-semibold">{ratings[c]}</span><span className="inline-block w-14 text-right text-muted">{pct(weights[c])}</span></span>
+        <input type="range" min={0} max={10} step={1} value={ratings[c]} disabled={disabled} onChange={e => onChange({ ...ratings, [c]: Number(e.target.value) })} className="col-span-2 h-6 w-full accent-[var(--accent)] disabled:opacity-50" />
       </label>
-    ))}
-    <p className="text-sm text-slate-600 mt-2">The percentage is the weight: each rating divided by the sum of all ratings.</p>
-    <button disabled={disabled} onClick={() => onApply(ratings)} className="mt-3 px-4 py-2 rounded-lg font-medium bg-primary text-white hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-500">Use these ratings</button>
+    ))}</div>
+    <p className="mt-2 text-sm text-muted">The percentage is the weight: each rating divided by the sum of all ratings.</p>
+  </>;
+};
+
+export const RatingSliders: React.FC<{ basis: Basis; disabled: boolean; onApply: (r: Ratings) => void; onSkip?: () => void }> = ({ basis, disabled, onApply, onSkip }) => {
+  const [ratings, setRatings] = useState(basis.ratings);
+  return <>
+    <Sliders basis={basis} ratings={ratings} disabled={disabled} onChange={setRatings} />
+    {!disabled && <div className="mt-4 flex flex-wrap gap-2">
+      <button onClick={() => onApply(ratings)} className="button-main">Compare the plans</button>
+      {onSkip && <button onClick={onSkip} className="button-plain">I have no preference</button>}
+    </div>}
   </>;
 };

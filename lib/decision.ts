@@ -20,6 +20,8 @@ function utility(row: Row, c: Criterion, p: Profile, highestAllowance: number): 
 export interface Decision {
   criteria: Criterion[];
   weights: Ratings;
+  /** The highest allowance among all eligible plans; every allowance is divided by it. */
+  highest: number;
   ranked: Scored[];
   excluded: { row: Row; failed: Criterion[] }[];
   /** Set only when no other plan could still overtake it. */
@@ -49,7 +51,11 @@ export function decide(p: Profile, ratings: Ratings, required: Criterion[]): Dec
   ranked.sort((a, b) => b.high - a.high || b.low - a.low);
   const [first, ...rest] = ranked;
   const certain = first && rest.every(r => first.low > r.high);
-  return { criteria, weights, ranked, excluded, best: certain ? first : undefined };
+  return { criteria, weights, highest, ranked, excluded, best: certain ? first : undefined };
 }
 
-export const unverified = (row: Row, criteria: Criterion[]) => criteria.filter(c => row.entries[c].value === null);
+/** The points each criterion adds to a plan's score, out of 100. */
+export const contributions = (row: Row, d: Decision, p: Profile) => d.criteria.map(c => {
+  const [low, high] = utility(row, c, p, d.highest).map(u => u * d.weights[c] * 100);
+  return { criterion: c, low, high, most: d.weights[c] * 100 };
+});

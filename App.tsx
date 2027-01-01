@@ -1,87 +1,92 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Scale } from 'lucide-react';
+import { Menu, Plus, TableProperties } from 'lucide-react';
 import type { Ratings } from './types.ts';
-import { GREETING, QUESTION, initialState, profileOf, respond, setRatings, suggestions, type ChatState, type Reply } from './lib/chat.ts';
+import { initialState, profileOf, respond, setRatings, summary, type ChatState, type Reply } from './lib/chat.ts';
 import { LABEL } from './lib/labels.ts';
+import { useMedia, useRoute } from './lib/screen.ts';
+import { load, newDecision, save, type Saved } from './lib/store.ts';
 import { criteriaFor } from './lib/tools.ts';
-import { Header } from './components/Header.tsx';
-import { Composer } from './components/Composer.tsx';
-import { Template } from './components/Template.tsx';
-import { PlanList } from './components/PlanList.tsx';
-import { RatingSliders } from './components/RatingSliders.tsx';
-import { Matrix } from './components/Matrix.tsx';
-import { Advice } from './components/Advice.tsx';
+import { Comparison } from './components/Comparison.tsx';
+import { Conversation } from './components/Conversation.tsx';
+import { Home } from './components/Home.tsx';
+import { Sheet } from './components/Sheet.tsx';
+import { Sidebar } from './components/Sidebar.tsx';
+import { Sources } from './components/Sources.tsx';
 
-type Entry = { from: 'you'; text: string } | { from: 'advisor'; replies: Reply[] };
-const REPLY_DELAY = 450;
-
-const FromAdvisor: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div className="flex gap-3">
-    <span className="hidden sm:flex flex-shrink-0 w-8 h-8 mt-1 rounded-full bg-primary text-white items-center justify-center"><Scale className="w-4 h-4" /></span>
-    <div className="min-w-0 flex-1 flex flex-col items-start gap-3">{children}</div>
-  </div>
-);
-const Bubble: React.FC<{ wide?: boolean; children: React.ReactNode }> = ({ wide, children }) => (
-  <div className={`bg-white border border-slate-200 rounded-2xl rounded-tl-md px-4 py-3 max-w-full ${wide ? 'w-full' : ''}`}>{children}</div>
-);
+const REPLY_DELAY = 500;
+const comparisonIn = (s?: Saved, at = -1) => {
+  const e = s?.entries[at];
+  const r = e?.from === 'advisor' ? e.replies.find(x => x.kind === 'matrix') : undefined;
+  return r?.kind === 'matrix' ? r.basis : undefined;
+};
 
 function App() {
-  const [state, setState] = useState<ChatState>(initialState);
-  const [entries, setEntries] = useState<Entry[]>([]);
+  const [all, setAll] = useState<Saved[]>(load);
+  const [route, go] = useRoute();
   const [busy, setBusy] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const roomy = useMedia('(min-width: 800px)'), wide = useMedia('(min-width: 1120px)');
+  const [panel, setPanel] = useState(wide);
+  /** An earlier comparison the person opened; otherwise the latest one is shown. */
+  const [pinned, setPinned] = useState<number>();
   const timer = useRef<number>();
-  const lastQuestion = useRef<HTMLDivElement>(null);
 
+  const current = route.startsWith('d/') ? all.find(s => s.id === route.slice(2)) : undefined;
+  useEffect(() => { save(all); }, [all]);
   useEffect(() => () => window.clearTimeout(timer.current), []);
-  // Keep the latest question at the top so a long answer is read from its start.
-  useEffect(() => { lastQuestion.current?.scrollIntoView({ block: 'start' }); }, [entries]);
+  useEffect(() => { setPanel(wide); }, [wide]);
+  useEffect(() => { setPinned(undefined); setMenu(false); if (!wide) setPanel(false); }, [route]);
+  const title = current ? summary(current.state).title : route === 'sources' ? 'Sources and method' : '';
+  useEffect(() => { document.title = title ? `${title} | Fact Advisor` : 'Fact Advisor'; }, [title]);
 
-  const exchange = (text: string, turn: { state: ChatState; replies: Reply[] }) => {
-    setEntries(e => [...e, { from: 'you', text }]);
+  const exchange = (to: Saved, text: string, turn: { state: ChatState; replies: Reply[] }) => {
+    const next: Saved = { id: to.id, state: turn.state, entries: [...to.entries, { from: 'you', text, before: to.state }, { from: 'advisor', replies: turn.replies }] };
+    setAll(a => [next, ...a.filter(s => s.id !== to.id)]);
+    setPinned(undefined);
     setBusy(true);
-    timer.current = window.setTimeout(() => {
-      setEntries(e => [...e, { from: 'advisor', replies: turn.replies }]);
-      setState(turn.state);
-      setBusy(false);
-    }, REPLY_DELAY);
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setBusy(false), REPLY_DELAY);
   };
-  const send = (text: string) => { if (!busy) exchange(text, respond(state, text)); };
-  const applyRatings = (r: Ratings) => {
-    const said = criteriaFor(profileOf(state)).map(c => `${LABEL[c].toLowerCase()} ${r[c]}`).join(', ');
-    exchange(said[0].toUpperCase() + said.slice(1), setRatings(state, r));
+  const begin = (text: string) => { const s = newDecision(); exchange(s, text, respond(initialState, text)); go(`d/${s.id}`); };
+  const send = (text: string) => { if (current && !busy) exchange(current, text, respond(current.state, text)); };
+  const edit = (i: number, text: string) => {
+    const e = current?.entries[i];
+    if (!current || e?.from !== 'you' || busy) return;
+    exchange({ ...current, state: e.before, entries: current.entries.slice(0, i) }, text, respond(e.before, text));
   };
-  const reset = () => { window.clearTimeout(timer.current); setBusy(false); setEntries([]); setState(initialState); };
+  const rate = (r: Ratings) => {
+    if (!current || busy) return;
+    const said = criteriaFor(profileOf(current.state)).map(c => `${LABEL[c].toLowerCase()} ${r[c]}`).join(', ');
+    exchange(current, said[0].toUpperCase() + said.slice(1), setRatings(current.state, r));
+    if (!wide) setPanel(false);
+  };
+  const remove = (id: string) => { setAll(a => a.filter(s => s.id !== id)); if (current?.id === id) go(''); };
 
-  const lastYou = entries.map(e => e.from).lastIndexOf('you');
-  const show = (r: Reply, isLatest: boolean) => {
-    switch (r.kind) {
-      case 'text': return <p>{r.text}</p>;
-      case 'template': return <Template mentioned={r.mentioned} />;
-      case 'plans': return <PlanList profile={r.profile} />;
-      case 'ratings': return <RatingSliders basis={r.basis} disabled={busy || !isLatest} onApply={applyRatings} />;
-      case 'matrix': return <Matrix basis={r.basis} />;
-      case 'advice': return <Advice basis={r.basis} />;
-    }
-  };
+  const latest = current ? current.entries.reduce((at, _, i) => (comparisonIn(current, i) && !(busy && i === current.entries.length - 1) ? i : at), -1) : -1;
+  const at = pinned ?? latest, basis = comparisonIn(current, at);
+  const comparison = panel && current && basis && (
+    <Comparison key={`${current.id}-${at}`} basis={basis} latest={at === latest} busy={busy} onApply={rate} onLatest={() => setPinned(undefined)} onClose={() => setPanel(false)} />
+  );
+  const sidebar = (onToggle: () => void, rail?: boolean) => <Sidebar saved={all} route={current || route === 'sources' ? route : ''} collapsed={rail} onToggle={onToggle} onGo={to => { go(to); setMenu(false); }} onDelete={remove} />;
 
   return (
-    <div className="h-screen supports-[height:100dvh]:h-[100dvh] flex flex-col bg-slate-50 text-slate-900">
-      <Header onReset={reset} />
-      <main className="flex-1 overflow-y-auto">
-        <div className="max-w-4xl mx-auto px-4 py-6 space-y-6" role="log" aria-label="Conversation">
-          <FromAdvisor>
-            <Bubble><p>{GREETING}</p></Bubble>
-            {!entries.length && <button onClick={() => send(QUESTION)} className="text-left px-4 py-3 border border-blue-300 rounded-2xl text-blue-900 hover:bg-blue-50">{QUESTION}</button>}
-          </FromAdvisor>
-          {entries.map((e, i) => e.from === 'you'
-            ? <div key={i} ref={i === lastYou ? lastQuestion : undefined} className="flex justify-end scroll-mt-6">
-                <p className="bg-primary text-white rounded-2xl rounded-br-md px-4 py-3 max-w-[85%] whitespace-pre-wrap break-words">{e.text}</p>
-              </div>
-            : <FromAdvisor key={i}>{e.replies.map((r, k) => <Bubble key={k} wide={r.kind !== 'text'}>{show(r, i === entries.length - 1)}</Bubble>)}</FromAdvisor>)}
-          {busy && <FromAdvisor><Bubble><span className="text-slate-600">Checking…</span></Bubble></FromAdvisor>}
-        </div>
+    <div className="flex h-screen overflow-hidden text-[1.0625rem] leading-relaxed supports-[height:100dvh]:h-[100dvh]">
+      {roomy ? <div className="flex-shrink-0 border-r border-line">{sidebar(() => setCollapsed(!collapsed), collapsed)}</div>
+        : menu && <Sheet label="Menu" side="left" onClose={() => setMenu(false)}>{sidebar(() => setMenu(false))}</Sheet>}
+      <main className="flex min-w-0 flex-1 flex-col">
+        <header className="flex h-16 flex-shrink-0 items-center gap-1 px-3 sm:px-5">
+          {!roomy && <button className="icon-button" onClick={() => setMenu(true)} aria-label="Open menu"><Menu className="h-5 w-5" /></button>}
+          <p className="min-w-0 flex-1 truncate px-1 font-semibold">{route === 'sources' ? '' : title || (roomy ? '' : 'Fact Advisor')}</p>
+          {current && latest >= 0 && !(panel && wide) && <button className="button-plain gap-2" onClick={() => { setPinned(undefined); setPanel(true); }}><TableProperties className="h-5 w-5 text-accent" />Comparison</button>}
+          {!roomy && (current || route === 'sources') && <button className="icon-button" onClick={() => go('')} aria-label="New decision"><Plus className="h-5 w-5" /></button>}
+        </header>
+        {route === 'sources' ? <Sources />
+          : current ? <Conversation saved={current} busy={busy} openAt={comparison ? at : undefined} onSend={send} onEdit={edit} onRate={rate} onOpen={i => { setPinned(i === latest ? undefined : i); setPanel(true); }} />
+          : <Home onSend={begin} />}
       </main>
-      <Composer suggestions={suggestions(state)} busy={busy} onSend={send} />
+      {comparison && (wide ? <aside className="w-[clamp(26rem,40vw,38rem)] flex-shrink-0 border-l border-line bg-canvas">{comparison}</aside>
+        : <Sheet label="Plan comparison" side="right" onClose={() => setPanel(false)}>{comparison}</Sheet>)}
     </div>
   );
 }

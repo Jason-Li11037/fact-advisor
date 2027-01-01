@@ -5,7 +5,7 @@ import { ALLOWANCE, CENTER, DOCTOR, DRUGS, MORRIS_ZIPS, NOT_COVERED, PLANS, PLAN
  * Lookups that fill the matrix. Each takes identifiers and returns a value with its source and status,
  * which is the shape a Model Context Protocol tool would return. Today they read local data.
  */
-export const findCounty = (zip: string) => (MORRIS_ZIPS.includes(zip) ? PLAN_COUNTY : undefined);
+export const findCounty = (zip: string) => (zip in MORRIS_ZIPS ? PLAN_COUNTY : undefined);
 export const findPlans = (county: string): Plan[] => (county === PLAN_COUNTY ? PLANS : []);
 export const findDoctor = (text: string) => (/\bli\b/i.test(text) ? DOCTOR : undefined);
 export const findCenter = (text: string) => (/maple\s+lane/i.test(text) ? CENTER : undefined);

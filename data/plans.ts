@@ -19,12 +19,17 @@ export const ELIGIBILITY_SOURCE = {
 };
 
 /** ZIP codes of Morris County towns. Plan data is loaded for this county only. */
-export const MORRIS_ZIPS = ['07005', '07046', '07054', '07801', '07834', '07866', '07869', '07928', '07932', '07936', '07940', '07945', '07950', '07960', '07981'];
+export const MORRIS_ZIPS: Record<string, string> = {
+  '07005': 'Boonton', '07046': 'Mountain Lakes', '07054': 'Parsippany', '07801': 'Dover', '07834': 'Denville',
+  '07866': 'Rockaway', '07869': 'Randolph', '07928': 'Chatham', '07932': 'Florham Park', '07936': 'East Hanover',
+  '07940': 'Madison', '07945': 'Mendham', '07950': 'Morris Plains', '07960': 'Morristown', '07981': 'Whippany',
+};
 
 // Illustrative values: the doctor and the center are made up, so no insurer's network is described here.
 export const DOCTOR = { name: 'Dr. Li', detail: 'primary care, Madison, NJ', plans: ['H3240-013', 'H8298-001', 'H0913-013'] };
 export const CENTER = { name: 'Maple Lane Adult Day Center', detail: 'Madison, NJ', plans: ['H3240-013', 'H6399-001', 'H3113-005'] };
-export const DRUGS = ['metformin', 'losartan', 'atorvastatin', 'amlodipine', 'sitagliptin'];
+export const DOSES: Record<string, string> = { metformin: '500 mg', losartan: '50 mg', atorvastatin: '20 mg', amlodipine: '5 mg', sitagliptin: '100 mg' };
+export const DRUGS = Object.keys(DOSES);
 export const NOT_COVERED: Record<string, string[]> = { 'H0913-013': ['sitagliptin'] };
 export const TRANSPORT_MEETS_NEED = ['H3240-013', 'H8298-001', 'H6399-001', 'H3113-005'];
 

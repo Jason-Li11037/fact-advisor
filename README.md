@@ -1,6 +1,6 @@
 # Fact Advisor
 
-Fact Advisor turns a vague question into a decision you can check. You talk to it in a chat, one question and one answer at a time. It covers one decision: which Medicare plan fits a person in Morris County, New Jersey who has both Medicare and Medicaid.
+Fact Advisor turns a vague question into a decision you can check. You describe what you need, it asks for what is missing, and the comparison opens beside the conversation. It covers one decision: which Medicare plan fits a person in Morris County, New Jersey who has both Medicare and Medicaid.
 
 ## Run
 
@@ -17,7 +17,8 @@ npm run dev
 
 The page is static: it needs no secrets, no database and no volumes. `compose.yml` is the stack text.
 
-- **From a file:** build with `docker buildx build --platform linux/amd64 -t fact-advisor:1.0 --load .`, save it with `docker save fact-advisor:1.0 -o fact-advisor-1.0.tar`, import the file under Images in Portainer, then deploy the stack.
+- **One file, no image:** `npm run stack` writes `release/fact-advisor-stack.yml`, which holds the whole page. Upload it as a new stack.
+- **From an image file:** build with `docker buildx build --platform linux/amd64 -t fact-advisor:1.0 --load .`, save it with `docker save fact-advisor:1.0 -o fact-advisor-1.0.tar`, import the file under Images in Portainer, then deploy the stack.
 - **From GitHub:** every push to `main` publishes `ghcr.io/<owner>/<repository>:latest`. Set the stack variable `FACT_ADVISOR_IMAGE` to that name.
 
 `FACT_ADVISOR_PORT` sets the port on the server (24600 by default).
@@ -29,7 +30,18 @@ The page is static: it needs no secrets, no database and no volumes. `compose.ym
 3. **Weight.** Hard constraints remove plans. Ratings from 0 to 10 are divided by their sum to give weights.
 4. **Optimize.** Score each remaining plan with `sum(w_k * u_k(x_jk))` and recommend the highest (`lib/decision.ts`).
 
+The ratings start at 7, 6, 3, 2 and 2, which are the weights of the worked case in the technical report (35, 30, 15, 10 and 10%).
+
 An unverified value is never read as "no". The plan gets a score range, and a plan is recommended only if its lowest score is above every other plan's highest.
+
+## Screens
+
+- **Sidebar:** saved decisions with their progress. They are stored in the browser (`lib/store.ts`) and never sent anywhere.
+- **Conversation:** each question brings its own input: choices, a directory lookup or a medication list. Any earlier message can be edited and sent again.
+- **Plan comparison:** the decision matrix, the points behind each score, live ratings and the source of every value. Earlier comparisons stay available.
+- **Sources and method:** how a recommendation is made and where each value comes from.
+
+Colors are set once in `index.css` for light and dark. The typeface is Atkinson Hyperlegible, drawn for readers with low vision.
 
 ## What is real and what is not
 

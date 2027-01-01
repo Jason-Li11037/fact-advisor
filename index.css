@@ -1,4 +1,43 @@
-@import '@fontsource-variable/inter';
+@import '@fontsource-variable/atkinson-hyperlegible-next';
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+:root {
+  color-scheme: light dark;
+  --canvas: #ffffff; --rail: #f8fafc; --raised: #ffffff; --sunken: #f1f5f9; --hover: #e8eef6;
+  --line: #e2e8f0; --edge: #8292a8; --ink: #0f172a; --muted: #475569;
+  --accent: #2563eb; --accent-hover: #1d4ed8; --on-accent: #ffffff; --soft: #e8f0fe;
+  --warn: #92400e;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --canvas: #131a29; --rail: #0d1320; --raised: #1b2436; --sunken: #1f293c; --hover: #283449;
+    --line: #2c384d; --edge: #71809a; --ink: #e6ecf5; --muted: #a3b1c6;
+    --accent: #7cacf8; --accent-hover: #a0c3fb; --on-accent: #0b1a33; --soft: #1b3157;
+    --warn: #f0b768;
+  }
+}
+
+@layer base {
+  body { @apply bg-canvas text-ink antialiased; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  ::selection { background: var(--soft); }
+  dialog { color: inherit; }
+  dialog::backdrop { background: rgb(0 0 0 / 0.4); }
+}
+@layer components {
+  .icon-button { @apply inline-flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg text-muted hover:bg-hover hover:text-ink; }
+  .button { @apply inline-flex min-h-10 items-center justify-center rounded-lg px-4 py-2 font-semibold disabled:opacity-50; }
+  .button-main { @apply button bg-accent text-on-accent hover:bg-accent-hover; }
+  .button-plain { @apply button text-ink hover:bg-hover; }
+  .scroll { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .arrive { animation: arrive 0.25s ease-out; }
+  .checking span { animation: checking 1.1s ease-in-out infinite; }
+  .checking span:nth-child(2) { animation-delay: 0.15s; }
+  .checking span:nth-child(3) { animation-delay: 0.3s; }
+}
+@keyframes arrive { from { opacity: 0; transform: translateY(4px); } }
+@keyframes checking { 0%, 100% { transform: scaleX(1); } 50% { transform: scaleX(0.45); } }
