@@ -1,6 +1,8 @@
-# Fact Advisor
+# Fact Advisor: a fact checker for decisions
 
-Fact Advisor turns a vague question into a decision you can check. You describe what you need, it asks for what is missing, and the comparison opens beside the conversation. It covers one decision: which Medicare plan fits a person in Morris County, New Jersey who has both Medicare and Medicaid.
+Fact Advisor is a fact checker that goes one step further: it looks up the facts behind a decision, shows the source and status of each one, and uses them to recommend an option. It grew out of the Veritas AI fact checker, which checks single claims.
+
+It turns a vague question into a decision you can check. You describe what you need, it asks for what is missing, and the comparison opens beside the conversation. It covers one decision: which Medicare plan fits a person in Morris County, New Jersey who has both Medicare and Medicaid.
 
 ## Run
 
@@ -55,4 +57,6 @@ Colors are set once in `index.css` for light and dark. The typeface is Atkinson 
 | Reading the messages | Fixed text rules; a language model is planned |
 | Lookups | Local data behind tool-style functions; Model Context Protocol servers and Fact Tracker checks are planned |
 
-The original fact checker is the first commit on `main`.
+## History
+
+The original Veritas AI fact checker is the first commit, [`49369b3`](../../tree/49369b3), and is also what the `main` branch holds. Every later commit builds on it.
