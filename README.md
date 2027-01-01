@@ -59,4 +59,4 @@ Colors are set once in `index.css` for light and dark. The typeface is Atkinson 
 
 ## History
 
-The original Veritas AI fact checker is the first commit, [`49369b3`](../../tree/49369b3), and is also what the `main` branch holds. Every later commit builds on it.
+The original Veritas AI fact checker is the first commit, [`49369b3`](../../tree/49369b3). Every later commit builds on it.
